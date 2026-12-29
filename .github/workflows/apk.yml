@@ -35,4 +35,61 @@ jobs:
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
-            @Override public void onCre
+            @Override public void onCreate(Bundle s) {
+              registerPlugin(NearbyPlugin.class);
+              super.onCreate(s);
+              if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+              }
+              full();
+            }
+            @Override public void onWindowFocusChanged(boolean f) {
+              super.onWindowFocusChanged(f);
+              if (f) full();
+            }
+            private void full() {
+              WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+              WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+              c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+              c.hide(WindowInsetsCompat.Type.systemBars());
+            }
+          }
+          '''
+          open(j+'MainActivity.java','w').write(main)
+          n=open(j+'NearbyPlugin.java',encoding='utf-8').read()
+          old='if (Build.VERSION.SDK_INT <= 32) Collections.addAll'
+          assert old in n
+          open(j+'NearbyPlugin.java','w',encoding='utf-8').write(n.replace(old,'Collections.addAll'))
+          p='android/app/src/main/AndroidManifest.xml'
+          names='ACCESS_WIFI_STATE CHANGE_WIFI_STATE BLUETOOTH:30 BLUETOOTH_ADMIN:30 ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT BLUETOOTH_SCAN NEARBY_WIFI_DEVICES'
+          out=''
+          for x in names.split():
+              x,_,m=x.partition(':')
+              out+=f'<uses-permission android:name="android.permission.{x}"'+(f' android:maxSdkVersion="{m}"' if m else '')+'/>\n    '
+          s=open(p).read()
+          s=s.replace('<application',out+'<application',1)
+          s=s.replace('<activity','<activity android:screenOrientation="sensorLandscape"',1)
+          for f in ('icon.png','icon.jpg'):
+              if os.path.exists(f):
+                  d='android/app/src/main/res/drawable-nodpi'
+                  os.makedirs(d,exist_ok=True)
+                  shutil.copy(f,d+'/appicon'+f[-4:])
+                  s=s.replace('@mipmap/ic_launcher_round','@drawable/appicon')
+                  s=s.replace('@mipmap/ic_launcher','@drawable/appicon')
+                  break
+          open(p,'w').write(s)
+          r='android/app/src/main/res/values/strings.xml'
+          t=open(r,encoding='utf-8').read().replace('>Haris Al Bayt<','>حارس البيت<')
+          open(r,'w',encoding='utf-8').write(t)
+          PY
+          npx cap sync android
+          grep -q play-services-nearby android/app/build.gradle
+          grep -q registerPlugin android/app/src/main/java/com/haris/game/MainActivity.java
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: haris-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
