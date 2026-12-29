@@ -23,6 +23,7 @@ jobs:
           cp MainActivity.java NearbyPlugin.java android/app/src/main/java/com/haris/game/
           sed -i "0,/^dependencies {/s//dependencies {\n    implementation 'com.google.android.gms:play-services-nearby:19.3.0'/" android/app/build.gradle
           python3 - <<'PY'
+          import os, shutil
           p='android/app/src/main/AndroidManifest.xml'
           names='ACCESS_WIFI_STATE CHANGE_WIFI_STATE BLUETOOTH:30 BLUETOOTH_ADMIN:30 ACCESS_COARSE_LOCATION:32 ACCESS_FINE_LOCATION:32 BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT BLUETOOTH_SCAN NEARBY_WIFI_DEVICES'
           out=''
@@ -30,7 +31,20 @@ jobs:
               n,_,m=n.partition(':')
               out+=f'<uses-permission android:name="android.permission.{n}"'+(f' android:maxSdkVersion="{m}"' if m else '')+'/>\n    '
           s=open(p).read()
-          open(p,'w').write(s.replace('<application',out+'<application',1))
+          s=s.replace('<application',out+'<application',1)
+          s=s.replace('<activity','<activity android:screenOrientation="sensorLandscape"',1)
+          for f in ('icon.png','icon.jpg'):
+              if os.path.exists(f):
+                  d='android/app/src/main/res/drawable-nodpi'
+                  os.makedirs(d,exist_ok=True)
+                  shutil.copy(f,d+'/appicon'+f[-4:])
+                  s=s.replace('@mipmap/ic_launcher_round','@drawable/appicon')
+                  s=s.replace('@mipmap/ic_launcher','@drawable/appicon')
+                  break
+          open(p,'w').write(s)
+          r='android/app/src/main/res/values/strings.xml'
+          t=open(r,encoding='utf-8').read().replace('>Haris Al Bayt<','>حارس البيت<')
+          open(r,'w',encoding='utf-8').write(t)
           PY
           npx cap sync android
           grep -q play-services-nearby android/app/build.gradle
